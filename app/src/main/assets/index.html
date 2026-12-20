@@ -922,10 +922,9 @@ function evForm(type,ev,preset){
      <div class="row3">${fld('f_cost','Сумма, ₸','type="number" inputmode="decimal" min="0"',e.cost??'')}${fld('f_l','Литры','type="number" inputmode="decimal" step="0.01" min="0"',f.liters||'')}${fld('f_p','₸ за литр','type="number" inputmode="decimal" step="0.01" min="0"'+(lastPrice(f.grade)?` placeholder="${lastPrice(f.grade)}"`:''),f.price??'')}</div>
      <p class="note" style="margin:0">Введите любые два — третье посчитаю. Литры нужны для расчёта расхода.</p>
      <label class="check"><input type="checkbox" id="f_full" ${f.full?'checked':''}> Полный бак</label>
-     <details ${e.place||f.missed?'open':''}><summary class="muted" style="cursor:pointer;font-size:14px;padding:4px 0">Ещё: АЗС</summary><div class="form" style="padding-block:8px 0">
      ${fld('f_place','АЗС','list="azs" placeholder="Helios, Sinooil, КазМунайГаз…"',e.place||'')}
      <datalist id="azs">${[...new Set(['Helios','Sinooil','Qazaq Oil','Gazprom','Petrol Express','Royal Petrol','КазМунайГаз',...S.events.filter(x=>x.type==='fuel'&&x.place).map(x=>x.place)])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
-     <label class="check"><input type="checkbox" id="f_missed" ${f.missed?'checked':''}> Пропустил прошлую заправку (расход считать заново)</label></div></details>
+     <label class="check"><input type="checkbox" id="f_missed" ${f.missed?'checked':''}> Пропустил прошлую заправку (расход считать заново)</label>
 `;
   }else if(type==='service'||type==='repair'||type==='tuning'){
     const parts=e.parts&&e.parts.length?e.parts:[{name:'',price:''}];
