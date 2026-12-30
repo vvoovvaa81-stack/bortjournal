@@ -392,6 +392,11 @@ function partHintHtml(name,exceptId){
 }
 function curOdo(){const c=car();if(!c)return 0;let m=c.odo||0;for(const e of evs())if(e.odo>m)m=e.odo;return m}
 function odoPoints(){const c=car();if(!c)return[];const pts=[];for(const e of evs())if(e.odo)pts.push([e.date,e.odo]);for(const p of (c.odoLog||[]))pts.push([p.d,p.o]);pts.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]);return pts}
+// Пробег с магнитолы. Годится, только если магнитола считала его от последнего пробега журнала.
+function carOdoInfo(){try{const t=window.Android&&window.Android.carOdoInfo&&window.Android.carOdoInfo();return t?JSON.parse(t):null}catch(e){return null}}
+function carOdo(){const i=carOdoInfo();const cur=Math.round(curOdo());return i&&i.odo>cur&&i.base===cur&&i.odo-cur<20000?i:null}
+const carTime=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+function carOdoHint(i){return i?`<p class="note" style="margin:0">Пробег с магнитолы на ${esc(carTime(i.time))}, посчитан по GPS. Сверьте с приборкой и поправьте, если отличается.</p>`:''}
 function kmPerDay(){const p=odoPoints();if(p.length<2)return null;const a=p[0],b=p[p.length-1];const d=daysBetween(a[0],b[0]);if(d<14||b[1]<=a[1])return null;return (b[1]-a[1])/d}
 
 function regStatus(r){
@@ -909,10 +914,11 @@ const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 
 function lastPrice(g){const f=S.events.filter(x=>x.type==='fuel'&&x.fuel&&x.fuel.price&&(!g||x.fuel.grade===g)).sort((a,b)=>a.date<b.date?1:-1)[0];return f?f.fuel.price:null}
 function evForm(type,ev,preset){
-  const e=ev||Object.assign({type,date:today(),odo:curOdo()||'',cost:''},preset||{});
+  const co=!ev&&!(preset&&preset.odo)?carOdo():null;
+  const e=ev||Object.assign({type,date:today(),odo:curOdo()||'',cost:''},co?{odo:co.odo}:{},preset||{});
   type=e.type;
   const c=car();
-  let body=`<div class="form"><div class="row">${fld('f_date','Дата','type="date"',e.date)}${fld('f_odo','Пробег, км','type="number" inputmode="numeric" min="0"',e.odo??'')}</div>`;
+  let body=`<div class="form"><div class="row">${fld('f_date','Дата','type="date"',e.date)}${fld('f_odo','Пробег, км','type="number" inputmode="numeric" min="0"',e.odo??'')}</div>${carOdoHint(co)}`;
   if(type==='fuel'){
     const f=e.fuel||{grade:(c&&c.grade)||'АИ-95',liters:'',price:'',full:true,missed:false};
     body+=`<div class="f"><label>Топливо</label><div class="grades" id="f_grades">${GRADES.map(g=>`<button type="button" data-act="grade" data-v="${g}" aria-pressed="${f.grade===g}">${g}</button>`).join('')}</div></div>
@@ -1103,7 +1109,8 @@ function offerTemplate(){
 function loadTemplate(){const c=car();if(!c)return;for(const [t,i,k,m] of REG_TEMPLATE)S.regs.push({id:uid(),car:c.id,title:t,icon:i,everyKm:k,everyMonths:m,lastDate:null,lastOdo:null,note:''});saveGarage();closeSheet();UI.tab='to';UI.toSeg='regs';render();toast('Типовой график загружен')}
 
 function odoForm(){
-  openSheet('Текущий пробег',`<div class="form">${fld('o_v','Пробег, км','type="number" inputmode="numeric" min="0"',curOdo()||'')}${fld('o_d','Дата','type="date"',today())}<p class="note" style="margin:0">Пробег без заправки или ремонта. Нужен для прогноза ТО и среднего пробега в месяц.</p></div>`,{
+  const co=carOdo();
+  openSheet('Текущий пробег',`<div class="form">${fld('o_v','Пробег, км','type="number" inputmode="numeric" min="0"',(co?co.odo:curOdo())||'')}${fld('o_d','Дата','type="date"',today())}${carOdoHint(co)}<p class="note" style="margin:0">Пробег без заправки или ремонта. Нужен для прогноза ТО и среднего пробега в месяц.</p></div>`,{
     onSave:()=>{const o=num(val('o_v'));if(o==null){toast('Введите пробег');return}const c=car();const prev=curOdo();c.odo=Math.max(c.odo||0,o);(c.odoLog=c.odoLog||[]).push({d:val('o_d')||today(),o});if(c.odoLog.length>300)c.odoLog=c.odoLog.slice(-300);saveGarage();closeSheet();render();
       const fired=o>prev?alertsList().filter(a=>a.s.kmLeft!=null):[];toast(fired.length?`Внимание: ${fired[0].r.title}`:'Пробег обновлён')}
   });
@@ -1113,6 +1120,12 @@ function autoBackupBlock(){
   if(!window.Android.setupAutoBackup)return '';
   return info&&info.name?`<div class="note" style="margin:0"><b style="color:var(--fg)">Автокопия включена:</b> ${esc(info.name)}${info.last?'<br>последняя: '+esc(new Date(info.last).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):''}${info.error?'<br><span style="color:var(--bad);word-break:break-word">'+(info.error==='NOACCESS'||info.error==='NOPERSIST'?'Нет постоянного доступа к файлу, копия не пишется. Нажмите «Выбрать файл заново» и выберите тот же файл или новый.':'Ошибка записи: '+esc(String(info.error).slice(0,160)))+'</span>':''}<div class="acts" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${info.error?`<button class="btn sm pri" data-act="absetup">Выбрать файл заново</button>`:`<button class="btn sm" data-act="abnow">Сохранить сейчас</button>`}<button class="btn sm" data-act="aboff">Отключить</button></div></div>`
    :`<button class="btn" data-act="absetup">${ico('down')} Включить автокопию (Google Диск или папка)</button><p class="muted" style="margin:-4px 0 0;font-size:12px">Один раз выберите, где хранить файл. Дальше копия обновляется сама после каждого изменения.</p>`;
+}
+function carOdoBlock(){
+  if(!window.Android.setupCarOdo)return '';
+  const i=carOdoInfo();
+  if(!i)return `<button class="btn" data-act="cosetup">${ico('car')} Получать пробег с магнитолы</button><p class="muted" style="margin:-4px 0 0;font-size:12px">Выберите файл bortjournal-probeg.json, который магнитола сохраняет на Google Диск.</p>`;
+  return `<div class="note" style="margin:0"><b style="color:var(--fg)">Пробег с магнитолы:</b> ${i.odo?km(i.odo)+', '+esc(carTime(i.time)):'ещё не получен'}${i.error?'<br><span style="color:var(--bad)">Файл сейчас не читается. Если это не пройдёт, выберите его заново.</span>':''}<div class="acts"><button class="btn sm" data-act="cosetup">Выбрать файл</button><button class="btn sm" data-act="cooff">Отключить</button></div></div>`;
 }
 function previewMerge(o){
   const c=car();if(!c){toast('Сначала добавьте автомобиль');return}
@@ -1205,6 +1218,7 @@ function settingsSheet(){
    <p class="note" style="margin:0">${store==='device'?'Записи хранятся в памяти телефона. Делайте резервную копию раз в пару месяцев: при удалении приложения данные пропадут. Сюда же можно восстановить копию из веб-версии.':store==='cloud'?'Записи хранятся в вашем аккаунте Claude: открываются с телефона и компьютера, видны только вам.':'Облачное хранилище недоступно в этом окне, записи сохраняются только в этом браузере. Сделайте резервную копию.'}</p>
    ${NATIVE?`<button class="btn" data-act="testnotif">${ico('bell')} Проверить уведомление</button>`:''}
    ${NATIVE?autoBackupBlock():''}
+   ${NATIVE?carOdoBlock():''}
    ${NATIVE?`<label class="check"><input type="checkbox" id="s_odom" ${S.settings.odoMonthly!==false?'checked':''}> Раз в месяц спрашивать пробег (уведомление в 20:00)</label>`:''}
    <button class="btn pri" data-act="merge">${ico('plus')} Добавить записи из файла</button>
    <p class="muted" style="margin:-4px 0 0;font-size:12px">Дописывает записи (историю, разобранные счета) к текущей машине, ничего не удаляя. Повторный импорт того же файла дублей не создаёт.</p>
@@ -1281,6 +1295,8 @@ document.addEventListener('click',ev=>{
     case 'import':$('#importFile').click();break;
     case 'merge':$('#mergeFile').click();break;
     case 'mergeyes':applyMerge();break;
+    case 'cosetup':try{window.Android.setupCarOdo()}catch(e){}break;
+    case 'cooff':try{window.Android.disableCarOdo()}catch(e){}settingsSheet();break;
     case 'absetup':try{window.Android.setupAutoBackup()}catch(e){}break;
     case 'aboff':try{window.Android.disableAutoBackup();settingsSheet();toast('Автокопия отключена')}catch(e){}break;
     case 'abnow':try{window.Android.autoBackupNow(JSON.stringify(S));setTimeout(settingsSheet,1500)}catch(e){}break;

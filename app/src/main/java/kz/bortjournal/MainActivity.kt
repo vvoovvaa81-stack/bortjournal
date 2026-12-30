@@ -66,6 +66,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickCarOdo = registerForActivityResult(object : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: Context, input: Array<String>): Intent =
+            super.createIntent(context, input).addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+            )
+    }) { uri ->
+        if (uri != null) CarOdo.setUri(this, uri) { runOnUiThread { settingsChanged() } }
+    }
+
+    private fun settingsChanged() {
+        web.evaluateJavascript("window.__autoBackupChanged && window.__autoBackupChanged()", null)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        CarOdo.refresh(this)
+    }
+
     private fun runPendingAction() {
         val a = pendingAction ?: return
         if (!pageReady) return
@@ -177,6 +195,23 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun disableAutoBackup() = AutoBackup.disable(this@MainActivity)
+
+        @JavascriptInterface
+        fun carOdoInfo(): String = CarOdo.info(this@MainActivity)
+
+        @JavascriptInterface
+        fun setupCarOdo() {
+            runOnUiThread {
+                try {
+                    pickCarOdo.launch(arrayOf("*/*"))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Не удалось открыть выбор файла", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun disableCarOdo() = CarOdo.disable(this@MainActivity)
 
         @JavascriptInterface
         fun autoBackupNow(json: String) = AutoBackup.schedule(this@MainActivity, json, 0)
